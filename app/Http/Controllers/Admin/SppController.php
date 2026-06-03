@@ -4,79 +4,111 @@ namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
 use App\Models\Siswa;
+use App\Models\TagihanSpp;
 use App\Models\Pembayaran;
 use Illuminate\Http\Request;
-use Carbon\Carbon;
+use Illuminate\Support\Facades\DB;
 
 class SppController extends Controller
 {
+    private array $bulanList = [
+        1=>'Januari',2=>'Februari',3=>'Maret',4=>'April',
+        5=>'Mei',6=>'Juni',7=>'Juli',8=>'Agustus',
+        9=>'September',10=>'Oktober',11=>'November',12=>'Desember'
+    ];
+
     public function index(Request $request)
     {
-        $bulanList = [
-            1 => 'Januari', 2 => 'Februari', 3 => 'Maret',
-            4 => 'April', 5 => 'Mei', 6 => 'Juni',
-            7 => 'Juli', 8 => 'Agustus', 9 => 'September',
-            10 => 'Oktober', 11 => 'November', 12 => 'Desember',
-        ];
-
-        $bulanDipilih  = $request->bulan  ?? now()->month;
+        $bulanDipilih   = $request->bulan   ?? now()->month;
+        $tahunDipilih   = $request->tahun   ?? now()->year;
         $jenjangDipilih = $request->jenjang ?? '';
-        $search        = $request->search  ?? '';
+        $search         = $request->search  ?? '';
+        $bulanList      = $this->bulanList;
 
-        // Ambil semua siswa
-        $query = Siswa::query();
+        $query = TagihanSpp::with('siswa')
+            ->where('bulan', $this->bulanList[$bulanDipilih])
+            ->where('tahun', $tahunDipilih);
 
         if ($jenjangDipilih) {
-            $query->where('jenjang', $jenjangDipilih);
+            $query->whereHas('siswa', fn($q) => $q->where('jenjang', $jenjangDipilih));
         }
-
         if ($search) {
-            $query->where(function($q) use ($search) {
-                $q->where('nama', 'like', "%{$search}%")
-                  ->orWhere('nisn', 'like', "%{$search}%");
-            });
+            $query->whereHas('siswa', fn($q) => $q->where('nama', 'like', "%{$search}%")->orWhere('nisn', 'like', "%{$search}%"));
         }
 
-        $siswa = $query->orderBy('jenjang')->orderBy('kelas')->orderBy('nama')->get();
-
-        // Ambil pembayaran bulan ini
-        $pembayaranBulanIni = Pembayaran::where('bulan', $bulanList[$bulanDipilih])
-            ->get()
-            ->keyBy('nama_siswa');
-
-        // Hitung statistik
-        $totalSiswa  = $siswa->count();
-        $totalLunas  = Pembayaran::where('bulan', $bulanList[$bulanDipilih])
-                        ->where('status', 'berhasil')->count();
-        $totalPending = Pembayaran::where('bulan', $bulanList[$bulanDipilih])
-                        ->where('status', 'pending')->count();
-        $totalBelum  = max(0, $totalSiswa - $totalLunas - $totalPending);
-
-        // Total uang terkumpul bulan ini
-        $totalTerkumpul = Pembayaran::where('bulan', $bulanList[$bulanDipilih])
-                            ->where('status', 'berhasil')
-                            ->sum('jumlah_bayar');
+        $tagihans       = $query->latest()->paginate(20)->withQueryString();
+        $namaBulan      = $this->bulanList[$bulanDipilih];
+        $totalLunas     = TagihanSpp::where('bulan', $namaBulan)->where('tahun', $tahunDipilih)->where('status', 'lunas')->count();
+        $totalPending   = TagihanSpp::where('bulan', $namaBulan)->where('tahun', $tahunDipilih)->where('status', 'menunggu_verifikasi')->count();
+        $totalBelum     = TagihanSpp::where('bulan', $namaBulan)->where('tahun', $tahunDipilih)->where('status', 'belum_bayar')->count();
+        $totalTerkumpul = TagihanSpp::where('bulan', $namaBulan)->where('tahun', $tahunDipilih)->where('status', 'lunas')->sum('jumlah');
+        $sudahGenerate  = TagihanSpp::where('bulan', $namaBulan)->where('tahun', $tahunDipilih)->exists();
 
         return view('admin.spp.index', compact(
-            'siswa', 'bulanList', 'bulanDipilih', 'jenjangDipilih', 'search',
-            'pembayaranBulanIni', 'totalSiswa', 'totalLunas',
-            'totalPending', 'totalBelum', 'totalTerkumpul'
+            'tagihans', 'bulanDipilih', 'tahunDipilih', 'jenjangDipilih', 'search',
+            'totalLunas', 'totalPending', 'totalBelum', 'totalTerkumpul',
+            'sudahGenerate', 'bulanList'
         ));
     }
 
     public function generate(Request $request)
     {
-        return back()->with('success', 'Fitur generate tagihan SPP berhasil!');
-    }
-
-    public function updateStatus(Request $request, Pembayaran $pembayaran)
-    {
         $request->validate([
-            'status' => 'required|in:pending,berhasil,ditolak',
+            'month' => 'required|integer|between:1,12',
+            'year'  => 'required|integer|min:2020',
         ]);
 
-        $pembayaran->update(['status' => $request->status]);
+        $bulan = $this->bulanList[$request->month];
+        $tahun = $request->year;
 
-        return back()->with('success', 'Status pembayaran berhasil diubah!');
+        if (TagihanSpp::where('bulan', $bulan)->where('tahun', $tahun)->exists()) {
+            return back()->with('error', "Tagihan {$bulan} {$tahun} sudah pernah di-generate!");
+        }
+
+        $siswaList = Siswa::where('status', 'aktif')->get();
+        if ($siswaList->isEmpty()) {
+            return back()->with('error', 'Belum ada data siswa aktif!');
+        }
+
+        $count = 0;
+        DB::transaction(function () use ($siswaList, $bulan, $tahun, &$count) {
+            foreach ($siswaList as $siswa) {
+                $biaya = TagihanSpp::getBiayaByJenjang($siswa->jenjang);
+                TagihanSpp::firstOrCreate(
+                    ['siswa_id' => $siswa->id, 'bulan' => $bulan, 'tahun' => $tahun],
+                    ['jumlah' => $biaya, 'status' => 'belum_bayar']
+                );
+                $count++;
+            }
+        });
+
+        return redirect()->route('admin.spp.index', ['bulan' => $request->month, 'tahun' => $tahun])
+            ->with('success', "Berhasil generate {$count} tagihan SPP bulan {$bulan} {$tahun}!");
+    }
+
+    public function pengaturan()
+    {
+        $settings = DB::table('settings')
+            ->whereIn('key', ['spp_tkit', 'spp_sdit', 'spp_smpit', 'bank_bni', 'bank_bri', 'bank_mandiri'])
+            ->get()->keyBy('key');
+        return view('admin.spp.pengaturan', compact('settings'));
+    }
+
+    public function updatePengaturan(Request $request)
+    {
+        $request->validate([
+            'spp_tkit'    => 'required|numeric|min:0',
+            'spp_sdit'    => 'required|numeric|min:0',
+            'spp_smpit'   => 'required|numeric|min:0',
+            'bank_bni'    => 'required|string',
+            'bank_bri'    => 'required|string',
+            'bank_mandiri'=> 'required|string',
+        ]);
+
+        foreach (['spp_tkit','spp_sdit','spp_smpit','bank_bni','bank_bri','bank_mandiri'] as $key) {
+            DB::table('settings')->updateOrInsert(['key' => $key], ['value' => $request->$key, 'updated_at' => now()]);
+        }
+
+        return back()->with('success', 'Pengaturan SPP berhasil disimpan!');
     }
 }

@@ -120,6 +120,7 @@ return new class extends Migration
             $table->string('key')->unique();
             $table->text('value')->nullable();
             $table->string('description')->nullable();
+            $table->string('keterangan')->nullable();
             $table->timestamps();
         });
     }

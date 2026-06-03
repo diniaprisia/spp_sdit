@@ -5,129 +5,105 @@ namespace App\Http\Controllers\Wali;
 use App\Http\Controllers\Controller;
 use App\Models\Pembayaran;
 use App\Models\Siswa;
-use App\Models\Ekskul;
+use App\Models\TagihanSpp;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\DB;
 
 class WaliController extends Controller
 {
-    // Dashboard wali murid
     public function dashboard()
     {
-        $user = Auth::user();
+        $user  = Auth::user();
+        $siswa = $user->siswa_id ? Siswa::find($user->siswa_id) : null;
 
-        // Ambil data siswa berdasarkan nama_orang_tua atau no_hp
-        $siswa = Siswa::where('nama_orang_tua', $user->name)
-                    ->orWhere('no_hp_orang_tua', $user->username)
-                    ->get();
+        $tagihans = $siswa
+            ? TagihanSpp::where('siswa_id', $siswa->id)
+                ->orderByDesc('tahun')
+                ->orderByRaw("FIELD(bulan,'Januari','Februari','Maret','April','Mei','Juni','Juli','Agustus','September','Oktober','November','Desember')")
+                ->get()
+            : collect();
 
-        // Jika tidak ada siswa terhubung, ambil berdasarkan semua (untuk testing)
-        // Hapus baris ini setelah data siswa sudah diinput dengan benar
-        if ($siswa->isEmpty()) {
-            $siswa = collect();
-        }
+        $riwayat      = $siswa ? Pembayaran::where('siswa_id', $siswa->id)->latest()->get() : collect();
+        $totalLunas   = $tagihans->where('status','lunas')->count();
+        $totalPending = $tagihans->where('status','menunggu_verifikasi')->count();
+        $totalBelum   = $tagihans->where('status','belum_bayar')->count();
 
-        $bulanList = [
-            1 => 'Januari', 2 => 'Februari', 3 => 'Maret',
-            4 => 'April', 5 => 'Mei', 6 => 'Juni',
-            7 => 'Juli', 8 => 'Agustus', 9 => 'September',
-            10 => 'Oktober', 11 => 'November', 12 => 'Desember',
-        ];
-
-        $bulanSekarang = $bulanList[now()->month];
-
-        // Riwayat pembayaran siswa
-        $riwayat = collect();
-        foreach ($siswa as $s) {
-            $bayar = Pembayaran::where('nama_siswa', $s->nama)->latest()->get();
-            $riwayat = $riwayat->merge($bayar);
-        }
-
-        $ekskuls = Ekskul::all();
-
-        return view('wali.dashboard', compact('user', 'siswa', 'bulanList', 'bulanSekarang', 'riwayat', 'ekskuls'));
+        return view('wali.dashboard', compact(
+            'user','siswa','tagihans','riwayat',
+            'totalLunas','totalPending','totalBelum'
+        ));
     }
 
-    // Form upload bukti transfer SPP
     public function formSpp()
     {
-        $bulanList = [
-            1 => 'Januari', 2 => 'Februari', 3 => 'Maret',
-            4 => 'April', 5 => 'Mei', 6 => 'Juni',
-            7 => 'Juli', 8 => 'Agustus', 9 => 'September',
-            10 => 'Oktober', 11 => 'November', 12 => 'Desember',
-        ];
-
         $user  = Auth::user();
-        $siswa = Siswa::where('nama_orang_tua', $user->name)
-                    ->orWhere('no_hp_orang_tua', $user->username)
-                    ->get();
+        $siswa = $user->siswa_id ? Siswa::find($user->siswa_id) : null;
 
-        return view('wali.bayar-spp', compact('bulanList', 'siswa'));
+        if (!$siswa) {
+            return redirect()->route('wali.dashboard')
+                ->with('error','Data siswa belum terhubung. Hubungi admin.');
+        }
+
+        $tagihans = TagihanSpp::where('siswa_id', $siswa->id)
+            ->where('status','belum_bayar')
+            ->get();
+
+        $bankSettings = DB::table('settings')
+            ->whereIn('key',['bank_bni','bank_bri','bank_mandiri'])
+            ->get()->keyBy('key');
+
+        return view('wali.bayar-spp', compact('siswa','tagihans','bankSettings'));
     }
 
-    // Simpan pembayaran SPP
     public function storeSpp(Request $request)
     {
         $request->validate([
-            'nama_siswa'     => 'required|string',
-            'kelas'          => 'required|string',
-            'bulan'          => 'required|string',
-            'jumlah_bayar'   => 'required|numeric|min:1000',
+            'tagihan_id'     => 'required|exists:tagihan_spp,id',
             'bukti_transfer' => 'required|image|mimes:jpg,jpeg,png|max:2048',
-        ], [
-            'nama_siswa.required'     => 'Nama siswa wajib diisi.',
-            'bulan.required'          => 'Bulan wajib dipilih.',
-            'jumlah_bayar.required'   => 'Jumlah bayar wajib diisi.',
+        ],[
+            'tagihan_id.required'     => 'Pilih tagihan yang ingin dibayar.',
             'bukti_transfer.required' => 'Bukti transfer wajib diupload.',
             'bukti_transfer.image'    => 'File harus berupa gambar.',
             'bukti_transfer.max'      => 'Ukuran file maksimal 2MB.',
         ]);
 
-        // Cek apakah sudah bayar bulan ini
-        $sudahBayar = Pembayaran::where('nama_siswa', $request->nama_siswa)
-            ->where('bulan', $request->bulan)
-            ->whereIn('status', ['pending', 'berhasil'])
-            ->exists();
+        $tagihan = TagihanSpp::with('siswa')->findOrFail($request->tagihan_id);
 
-        if ($sudahBayar) {
-            return back()->with('error', "Pembayaran SPP bulan {$request->bulan} untuk {$request->nama_siswa} sudah ada dan sedang diproses atau sudah lunas.");
+        if (in_array($tagihan->status, ['menunggu_verifikasi','lunas'])) {
+            return back()->with('error','Tagihan ini sudah dibayar atau sedang diverifikasi.');
         }
 
-        // Upload bukti transfer
-        $file      = $request->file('bukti_transfer');
-        $namaFile  = time() . '_' . $file->getClientOriginalName();
+        $file     = $request->file('bukti_transfer');
+        $namaFile = time() . '_' . $file->getClientOriginalName();
         $file->move(public_path('bukti_pembayaran'), $namaFile);
 
-        Pembayaran::create([
-            'nama_siswa'     => $request->nama_siswa,
-            'kelas'          => $request->kelas,
-            'bulan'          => $request->bulan,
-            'jumlah_bayar'   => $request->jumlah_bayar,
+        $pembayaran = Pembayaran::create([
+            'siswa_id'       => $tagihan->siswa_id,
+            'nama_siswa'     => $tagihan->siswa->nama,
+            'kelas'          => $tagihan->siswa->kelas,
+            'bulan'          => $tagihan->bulan,
+            'tahun'          => $tagihan->tahun,
+            'jumlah_bayar'   => $tagihan->jumlah,
             'bukti_transfer' => $namaFile,
             'status'         => 'pending',
         ]);
 
+        $tagihan->update([
+            'status'        => 'menunggu_verifikasi',
+            'pembayaran_id' => $pembayaran->id,
+        ]);
+
         return redirect()->route('wali.dashboard')
-            ->with('success', 'Bukti transfer SPP berhasil dikirim! Menunggu verifikasi admin.');
+            ->with('success','Bukti transfer berhasil dikirim! Menunggu verifikasi admin.');
     }
 
-    // Riwayat pembayaran
     public function riwayat()
     {
-        $user  = Auth::user();
-        $siswa = Siswa::where('nama_orang_tua', $user->name)
-                    ->orWhere('no_hp_orang_tua', $user->username)
-                    ->get();
+        $user    = Auth::user();
+        $siswa   = $user->siswa_id ? Siswa::find($user->siswa_id) : null;
+        $riwayat = $siswa ? Pembayaran::where('siswa_id', $user->siswa_id)->latest()->get() : collect();
 
-        $riwayat = collect();
-        foreach ($siswa as $s) {
-            $bayar = Pembayaran::where('nama_siswa', $s->nama)->latest()->get();
-            $riwayat = $riwayat->merge($bayar);
-        }
-
-        $riwayat = $riwayat->sortByDesc('created_at');
-
-        return view('wali.riwayat', compact('riwayat', 'siswa'));
+        return view('wali.riwayat', compact('riwayat','siswa'));
     }
 }

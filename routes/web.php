@@ -34,6 +34,7 @@ Route::middleware(['auth'])->prefix('admin')->name('admin.')->group(function () 
     // SPP
     Route::get('/spp', [SppController::class, 'index'])->name('spp.index');
     Route::post('/spp/generate', [SppController::class, 'generate'])->name('spp.generate');
+    Route::get('/spp/pengaturan', [SppController::class, 'pengaturan'])->name('spp.pengaturan');
 
     // Ekskul
     Route::get('/ekskul', [EkskulController::class, 'index'])->name('ekskul.index');

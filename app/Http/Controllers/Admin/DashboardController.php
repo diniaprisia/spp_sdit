@@ -3,101 +3,75 @@
 namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
-use App\Models\Payment;
-use App\Models\SppBill;
-use App\Models\EkskulBill;
-use App\Models\Student;
-use App\Models\Extracurricular;
-use Illuminate\Support\Carbon;
-use Illuminate\Support\Facades\DB;
+use App\Models\Pembayaran;
+use App\Models\Siswa;
 use App\Models\Ekskul;
+use Illuminate\Support\Carbon;
 
 class DashboardController extends Controller
 {
-
-
     public function index()
     {
         $now   = Carbon::now();
         $month = $now->month;
         $year  = $now->year;
 
-        // ── Tagihan bulan ini ──────────────────────────
-        $totalSppBulanIni    = SppBill::where('month', $month)->where('year', $year)->sum('amount');
-        $totalEkskulBulanIni = EkskulBill::where('month', $month)->where('year', $year)->sum('amount');
-        $totalTagihan        = $totalSppBulanIni + $totalEkskulBulanIni;
+        $bulanNames = [
+            1=>'Januari',2=>'Februari',3=>'Maret',4=>'April',
+            5=>'Mei',6=>'Juni',7=>'Juli',8=>'Agustus',
+            9=>'September',10=>'Oktober',11=>'November',12=>'Desember'
+        ];
+        $bulanSekarang = $bulanNames[$month];
 
-        // Bulan lalu
-        $prevMonth = $now->copy()->subMonth();
-        $totalTagihanLalu = SppBill::where('month', $prevMonth->month)->where('year', $prevMonth->year)->sum('amount')
-                          + EkskulBill::where('month', $prevMonth->month)->where('year', $prevMonth->year)->sum('amount');
+        $totalSiswa    = Siswa::count();
+        $totalTerbayar = Pembayaran::where('bulan', $bulanSekarang)->where('status', 'berhasil')->sum('jumlah_bayar');
 
-        $trendTagihan = $totalTagihanLalu > 0
-            ? round((($totalTagihan - $totalTagihanLalu) / $totalTagihanLalu) * 100, 1)
+        $prevBulan         = $bulanNames[$now->copy()->subMonth()->month];
+        $totalTerbayarLalu = Pembayaran::where('bulan', $prevBulan)->where('status', 'berhasil')->sum('jumlah_bayar');
+
+        $trendTagihan = $totalTerbayarLalu > 0
+            ? round((($totalTerbayar - $totalTerbayarLalu) / $totalTerbayarLalu) * 100, 1)
             : 0;
 
-        // ── Status pembayaran ──────────────────────────
-        $sppBulanIni = SppBill::where('month', $month)->where('year', $year);
-        $jmlLunas       = (clone $sppBulanIni)->where('status', 'lunas')->count();
-        $jmlMenunggu    = Payment::where('status', 'menunggu')->count();
-        $jmlBelumBayar  = (clone $sppBulanIni)->where('status', 'belum_bayar')->count();
-        $jmlTerlambat   = SppBill::where('status', 'belum_bayar')
-                            ->where('due_date', '<', $now->toDateString())
-                            ->count();
+        $totalTagihan  = Pembayaran::where('bulan', $bulanSekarang)->sum('jumlah_bayar');
 
-        $totalSiswa = $jmlLunas + $jmlMenunggu + $jmlBelumBayar;
-        $persenLunas   = $totalSiswa > 0 ? round($jmlLunas / $totalSiswa * 100) : 0;
-        $persenMenunggu= $totalSiswa > 0 ? round($jmlMenunggu / $totalSiswa * 100) : 0;
-        $persenBelum   = $totalSiswa > 0 ? 100 - $persenLunas - $persenMenunggu : 0;
+        $jmlLunas      = Pembayaran::where('bulan', $bulanSekarang)->where('status', 'berhasil')->count();
+        $jmlMenunggu   = Pembayaran::where('status', 'pending')->count();
+        $jmlBelumBayar = max(0, $totalSiswa - $jmlLunas - $jmlMenunggu);
+        $jmlTerlambat  = 0;
 
-        // ── Total terbayar bulan ini ───────────────────
-        $totalTerbayar = Payment::where('status', 'diverifikasi')
-            ->whereMonth('verified_at', $month)
-            ->whereYear('verified_at', $year)
-            ->sum('total_amount');
+        $totalStatus   = $jmlLunas + $jmlMenunggu + $jmlBelumBayar;
+        $persenLunas   = $totalStatus > 0 ? round($jmlLunas / $totalStatus * 100) : 0;
+        $persenMenunggu= $totalStatus > 0 ? round($jmlMenunggu / $totalStatus * 100) : 0;
+        $persenBelum   = $totalStatus > 0 ? 100 - $persenLunas - $persenMenunggu : 0;
 
-        // ── Hari jatuh tempo ──────────────────────────
         $hariJatuhTempo = max(0, $now->copy()->endOfMonth()->diffInDays($now));
 
-        // ── Tren 6 bulan ──────────────────────────────
-        $trenLabels  = [];
-        $trenSpp     = [];
-        $trenEkskul  = [];
-        $bulanNames  = ['Jan','Feb','Mar','Apr','Mei','Jun','Jul','Agu','Sep','Okt','Nov','Des'];
+        $trenLabels = [];
+        $trenSpp    = [];
+        $trenEkskul = [];
+        $bulanShort = ['Jan','Feb','Mar','Apr','Mei','Jun','Jul','Agu','Sep','Okt','Nov','Des'];
 
         for ($i = 5; $i >= 0; $i--) {
-            $dt = $now->copy()->subMonths($i);
-            $m  = $dt->month;
-            $y  = $dt->year;
-
-            $trenLabels[]  = $bulanNames[$m - 1];
-            $trenSpp[]     = round(SppBill::where('month', $m)->where('year', $y)->where('status', 'lunas')->sum('amount') / 1000000, 1);
-            $trenEkskul[]  = round(EkskulBill::where('month', $m)->where('year', $y)->where('status', 'lunas')->sum('amount') / 1000000, 1);
+            $dt        = $now->copy()->subMonths($i);
+            $namaBulan = $bulanNames[$dt->month];
+            $trenLabels[] = $bulanShort[$dt->month - 1];
+            $trenSpp[]    = round(Pembayaran::where('bulan', $namaBulan)->where('status', 'berhasil')->sum('jumlah_bayar') / 1000000, 1);
+            $trenEkskul[] = 0;
         }
 
-        // ── Transaksi terbaru ─────────────────────────
-        $recentPayments = Payment::with(['student.studentClass'])
-            ->latest()
-            ->take(8)
-            ->get();
-
-        // ── Ekskul aktif (dengan jumlah siswa) ────────
-        $ekskulAktif = Ekskul::withCount(['students' => function ($q) {
-                $q->where('student_extracurriculars.status', 'aktif');
-            }])
-            ->orderByDesc('students_count')
-            ->take(6)
-            ->get();
+        $recentPayments = Pembayaran::latest()->take(8)->get();
+        $ekskulAktif    = Ekskul::all()->take(6);
 
         return view('admin.dashboard', compact(
-        'totalTagihan', 'trendTagihan',
-        'totalTerbayar',
-        'jmlLunas', 'jmlMenunggu', 'jmlBelumBayar', 'jmlTerlambat',
-        'persenLunas', 'persenMenunggu', 'persenBelum',
-        'hariJatuhTempo',
-        'trenLabels', 'trenSpp', 'trenEkskul',
-        'recentPayments',
-        'ekskulAktif',
-          ));
+            'totalTagihan', 'trendTagihan',
+            'totalTerbayar',
+            'jmlLunas', 'jmlMenunggu', 'jmlBelumBayar', 'jmlTerlambat',
+            'persenLunas', 'persenMenunggu', 'persenBelum',
+            'hariJatuhTempo',
+            'trenLabels', 'trenSpp', 'trenEkskul',
+            'recentPayments',
+            'ekskulAktif',
+        ));
     }
 }

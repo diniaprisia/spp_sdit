@@ -1,98 +1,82 @@
 @extends('layouts.admin')
-
 @section('title', 'Tagihan SPP')
-
 @section('topbar-actions')
+<a href="#" style="padding:9px 14px;border:1px solid rgba(0,0,0,0.1);border-radius:10px;font-size:13px;font-weight:600;color:#1a6b3a;text-decoration:none;display:inline-flex;align-items:center;gap:6px;background:#fff;margin-right:8px;">
+    <i class="bi bi-gear-fill"></i> Pengaturan Biaya
+</a>
 <form action="{{ route('admin.spp.generate') }}" method="POST" style="display:inline;">
     @csrf
-    <input type="hidden" name="bulan" value="{{ $bulanDipilih }}">
+    <input type="hidden" name="month" value="{{ $bulanDipilih }}">
+    <input type="hidden" name="year"  value="{{ $tahunDipilih }}">
     <button type="submit" class="btn-generate">
-        <i class="bi bi-lightning-charge-fill"></i> Generate Tagihan
+        <i class="bi bi-lightning-charge-fill"></i> {{ $sudahGenerate ? 'Generate Ulang' : 'Generate Tagihan' }}
     </button>
 </form>
 @endsection
-
 @section('content')
-
-{{-- Statistik Cards --}}
-<div class="metrics-grid" style="grid-template-columns:repeat(4,1fr);">
+<div class="metrics-grid" style="grid-template-columns:repeat(4,1fr);margin-bottom:22px;">
     <div class="metric-card c-blue">
-        <div class="metric-icon c-blue"><i class="bi bi-people-fill"></i></div>
-        <div class="metric-label">Total Siswa</div>
-        <div class="metric-value c-blue">{{ $totalSiswa }}</div>
-        <div class="metric-sub">Semua jenjang</div>
+        <div class="metric-icon c-blue"><i class="bi bi-receipt"></i></div>
+        <div class="metric-label">Total Terkumpul</div>
+        <div class="metric-value c-blue">Rp {{ number_format($totalTerkumpul/1000000,1) }} jt</div>
+        <div class="metric-sub">{{ $bulanList[$bulanDipilih] }} {{ $tahunDipilih }}</div>
     </div>
     <div class="metric-card c-green">
         <div class="metric-icon c-green"><i class="bi bi-check2-circle"></i></div>
         <div class="metric-label">Sudah Lunas</div>
         <div class="metric-value c-green">{{ $totalLunas }}</div>
-        <div class="metric-sub">{{ $bulanList[$bulanDipilih] }}</div>
+        <div class="metric-sub">siswa</div>
     </div>
     <div class="metric-card c-amber">
         <div class="metric-icon c-amber"><i class="bi bi-hourglass-split"></i></div>
         <div class="metric-label">Menunggu Verifikasi</div>
         <div class="metric-value c-amber">{{ $totalPending }}</div>
-        <div class="metric-sub">Bukti transfer masuk</div>
+        <div class="metric-sub">bukti masuk</div>
     </div>
     <div class="metric-card c-red">
         <div class="metric-icon c-red"><i class="bi bi-x-circle"></i></div>
         <div class="metric-label">Belum Bayar</div>
         <div class="metric-value c-red">{{ $totalBelum }}</div>
-        <div class="metric-sub">{{ $bulanList[$bulanDipilih] }}</div>
+        <div class="metric-sub">siswa</div>
     </div>
 </div>
 
-{{-- Total Terkumpul --}}
-<div style="background:linear-gradient(135deg,#1a6b3a,#114d29);border-radius:12px;padding:18px 24px;margin-bottom:22px;display:flex;align-items:center;justify-content:space-between;">
-    <div>
-        <div style="font-size:12px;color:rgba(255,255,255,0.7);margin-bottom:4px;">Total SPP Terkumpul — {{ $bulanList[$bulanDipilih] }}</div>
-        <div style="font-size:28px;font-weight:800;color:#fff;">Rp {{ number_format($totalTerkumpul, 0, ',', '.') }}</div>
-    </div>
-    <div style="font-size:40px;color:rgba(255,255,255,0.2);">
-        <i class="bi bi-cash-coin"></i>
-    </div>
-</div>
-
-{{-- Tabel Siswa & Status SPP --}}
 <div class="section-card">
     <div class="card-head">
-        <h2><i class="bi bi-calendar-check-fill"></i> Status Pembayaran SPP</h2>
+        <h2><i class="bi bi-calendar-check-fill"></i> Tagihan SPP — {{ $bulanList[$bulanDipilih] }} {{ $tahunDipilih }}</h2>
+        <span style="font-size:12px;color:#6c757d;">{{ $tagihans->total() }} tagihan</span>
     </div>
-
-    {{-- Filter --}}
     <div style="padding:14px 20px;border-bottom:1px solid rgba(0,0,0,0.08);background:#f8f9fa;">
         <form method="GET" style="display:flex;gap:10px;flex-wrap:wrap;align-items:center;">
-            {{-- Pilih Bulan --}}
             <select name="bulan" style="border:1px solid #dee2e6;border-radius:8px;padding:7px 12px;font-size:13px;outline:none;">
                 @foreach($bulanList as $num => $nama)
                     <option value="{{ $num }}" {{ $bulanDipilih == $num ? 'selected' : '' }}>{{ $nama }}</option>
                 @endforeach
             </select>
-
-            {{-- Filter Jenjang --}}
+            <select name="tahun" style="border:1px solid #dee2e6;border-radius:8px;padding:7px 12px;font-size:13px;outline:none;">
+                @for($y = now()->year; $y >= now()->year-2; $y--)
+                    <option value="{{ $y }}" {{ $tahunDipilih == $y ? 'selected' : '' }}>{{ $y }}</option>
+                @endfor
+            </select>
             <select name="jenjang" style="border:1px solid #dee2e6;border-radius:8px;padding:7px 12px;font-size:13px;outline:none;">
                 <option value="">Semua Jenjang</option>
-                <option value="TKIT"  {{ $jenjangDipilih == 'TKIT'  ? 'selected' : '' }}>TKIT</option>
-                <option value="SDIT"  {{ $jenjangDipilih == 'SDIT'  ? 'selected' : '' }}>SDIT</option>
-                <option value="SMPIT" {{ $jenjangDipilih == 'SMPIT' ? 'selected' : '' }}>SMPIT</option>
+                <option value="TKIT"  {{ $jenjangDipilih=='TKIT'  ? 'selected':'' }}>TKIT</option>
+                <option value="SDIT"  {{ $jenjangDipilih=='SDIT'  ? 'selected':'' }}>SDIT</option>
+                <option value="SMPIT" {{ $jenjangDipilih=='SMPIT' ? 'selected':'' }}>SMPIT</option>
             </select>
-
-            {{-- Search --}}
-            <input type="text" name="search" value="{{ $search }}"
-                placeholder="Cari nama / NISN..."
-                style="border:1px solid #dee2e6;border-radius:8px;padding:7px 12px;font-size:13px;width:200px;outline:none;">
-
-            <button type="submit" style="background:#1a3a5c;color:#fff;border:none;border-radius:8px;padding:7px 16px;font-size:13px;font-weight:600;cursor:pointer;">
+            <input type="text" name="search" value="{{ $search }}" placeholder="Cari nama / NISN..."
+                style="border:1px solid #dee2e6;border-radius:8px;padding:7px 12px;font-size:13px;width:180px;outline:none;">
+            <button type="submit" style="background:#1a6b3a;color:#fff;border:none;border-radius:8px;padding:7px 16px;font-size:13px;font-weight:600;cursor:pointer;">
                 <i class="bi bi-search"></i> Cari
             </button>
-            @if($search || $jenjangDipilih)
-                <a href="{{ route('admin.spp.index') }}" style="color:#6c757d;font-size:13px;text-decoration:none;">
-                    <i class="bi bi-x-circle"></i> Reset
-                </a>
-            @endif
         </form>
     </div>
-
+    @if(!$sudahGenerate)
+    <div style="background:#fff3cd;padding:12px 20px;font-size:13px;color:#856404;display:flex;align-items:center;gap:8px;">
+        <i class="bi bi-exclamation-triangle-fill"></i>
+        Tagihan bulan <strong>{{ $bulanList[$bulanDipilih] }} {{ $tahunDipilih }}</strong> belum di-generate. Klik <strong>"Generate Tagihan"</strong> di atas.
+    </div>
+    @endif
     <table class="data-table">
         <thead>
             <tr>
@@ -101,65 +85,47 @@
                 <th>Jenjang</th>
                 <th>Kelas</th>
                 <th>Bulan</th>
-                <th>Jumlah Bayar</th>
+                <th>Jumlah</th>
                 <th>Status</th>
             </tr>
         </thead>
         <tbody>
-            @forelse($siswa as $i => $s)
-            @php
-                $bayar = $pembayaranBulanIni[$s->nama] ?? null;
-            @endphp
+            @forelse($tagihans as $i => $tagihan)
             <tr>
-                <td style="text-align:center;color:#6c757d;">{{ $i + 1 }}</td>
+                <td style="text-align:center;color:#6c757d;">{{ $tagihans->firstItem() + $i }}</td>
                 <td>
-                    <div style="font-weight:600;">{{ $s->nama }}</div>
-                    <div style="font-size:11px;color:#6c757d;">{{ $s->nisn }}</div>
+                    <div style="font-weight:600;">{{ $tagihan->siswa->nama ?? '-' }}</div>
+                    <div style="font-size:11px;color:#6c757d;">{{ $tagihan->siswa->nisn ?? '' }}</div>
                 </td>
                 <td>
-                    @if($s->jenjang == 'TKIT')
-                        <span class="pill" style="background:#fce8ff;color:#6b21a8;">TKIT</span>
-                    @elseif($s->jenjang == 'SDIT')
-                        <span class="pill pill-spp">SDIT</span>
-                    @else
-                        <span class="pill pill-ekskul">SMPIT</span>
+                    @php $jenjang = $tagihan->siswa->jenjang ?? '-'; @endphp
+                    @if($jenjang=='TKIT') <span class="pill" style="background:#fce8ff;color:#6b21a8;">TKIT</span>
+                    @elseif($jenjang=='SDIT') <span class="pill pill-spp">SDIT</span>
+                    @else <span class="pill pill-ekskul">SMPIT</span>
                     @endif
                 </td>
-                <td><strong>{{ $s->kelas }}</strong></td>
-                <td>{{ $bulanList[$bulanDipilih] }}</td>
+                <td><strong>{{ $tagihan->siswa->kelas ?? '-' }}</strong></td>
+                <td style="font-size:13px;">{{ $tagihan->bulan }} {{ $tagihan->tahun }}</td>
+                <td><strong style="color:#1e7e34;">Rp {{ number_format($tagihan->jumlah,0,',','.') }}</strong></td>
                 <td>
-                    @if($bayar)
-                        <span style="font-weight:700;color:#1e7e34;">
-                            Rp {{ number_format($bayar->jumlah_bayar, 0, ',', '.') }}
-                        </span>
-                    @else
-                        <span style="color:#6c757d;">-</span>
-                    @endif
-                </td>
-                <td>
-                    @if($bayar)
-                        @if($bayar->status == 'berhasil')
-                            <span class="pill pill-lunas">Lunas</span>
-                        @elseif($bayar->status == 'pending')
-                            <span class="pill pill-tunggu">Menunggu</span>
-                        @else
-                            <span class="pill pill-tlmbat">Ditolak</span>
-                        @endif
-                    @else
-                        <span class="pill pill-tlmbat">Belum Bayar</span>
+                    @if($tagihan->status=='lunas') <span class="pill pill-lunas">Lunas</span>
+                    @elseif($tagihan->status=='menunggu_verifikasi') <span class="pill pill-tunggu">Menunggu</span>
+                    @else <span class="pill pill-tlmbat">Belum Bayar</span>
                     @endif
                 </td>
             </tr>
             @empty
             <tr>
                 <td colspan="7" style="text-align:center;padding:40px;color:#6c757d;">
-                    <i class="bi bi-people" style="font-size:32px;display:block;margin-bottom:8px;opacity:.4;"></i>
-                    Tidak ada data siswa.
+                    <i class="bi bi-receipt" style="font-size:32px;display:block;margin-bottom:8px;opacity:.4;"></i>
+                    Belum ada tagihan. Klik "Generate Tagihan" untuk membuat tagihan.
                 </td>
             </tr>
             @endforelse
         </tbody>
     </table>
+    @if($tagihans->hasPages())
+        <div style="padding:14px 20px;border-top:1px solid rgba(0,0,0,0.06);">{{ $tagihans->links() }}</div>
+    @endif
 </div>
-
 @endsection
