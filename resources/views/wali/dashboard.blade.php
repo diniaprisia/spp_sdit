@@ -78,8 +78,17 @@
             <tr>
                 <td><strong>{{ $t->bulan }}</strong></td>
                 <td>{{ $t->tahun }}</td>
-                <td style="font-weight:700;color:#1a6b3a;">Rp {{ number_format($t->jumlah, 0, ',', '.') }}</td>
-                <td>
+            <td style="font-weight:700;color:#1a6b3a;">
+                Rp {{ number_format($t->jumlah + $t->details->sum('jumlah'), 0, ',', '.') }}
+                @if($t->details->count() > 0)
+                <div style="font-size:11px;color:#6c757d;margin-top:2px;">
+                    SPP: Rp {{ number_format($t->jumlah, 0, ',', '.') }}
+                    @foreach($t->details as $d)
+                    + {{ $d->nama_item }}: Rp {{ number_format($d->jumlah, 0, ',', '.') }}
+                    @endforeach
+                </div>
+                @endif
+            </td>                <td>
                     @if($t->status == 'lunas')
                         <span class="pill pill-lunas">Lunas</span>
                     @elseif($t->status == 'menunggu_verifikasi')

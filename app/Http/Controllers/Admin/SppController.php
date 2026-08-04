@@ -86,6 +86,50 @@ class SppController extends Controller
             ->with('success', "Berhasil generate {$count} tagihan SPP bulan {$bulan} {$tahun}!");
     }
 
+    public function edit(TagihanSpp $spp)
+    {
+        $spp->load('siswa', 'details');
+        return view('admin.spp.edit', compact('spp'));
+    }
+
+    public function update(Request $request, TagihanSpp $spp)
+    {
+        $request->validate([
+            'jumlah'          => 'required|numeric|min:0',
+            'status'          => 'required|in:belum_bayar,menunggu_verifikasi,lunas',
+            'item_nama.*'     => 'nullable|string|max:100',
+            'item_jumlah.*'   => 'nullable|numeric|min:0',
+        ]);
+
+        // Update tagihan utama
+        $spp->update([
+            'jumlah' => $request->jumlah,
+            'status' => $request->status,
+        ]);
+
+        // Hapus detail lama lalu simpan yang baru
+        $spp->details()->delete();
+
+        if ($request->item_nama) {
+            foreach ($request->item_nama as $i => $nama) {
+                if (empty(trim($nama))) continue;
+                $jumlahItem = $request->item_jumlah[$i] ?? 0;
+                if ($jumlahItem <= 0) continue;
+
+                \App\Models\TagihanDetail::create([
+                    'tagihan_spp_id' => $spp->id,
+                    'nama_item'      => trim($nama),
+                    'jumlah'         => $jumlahItem,
+                ]);
+            }
+        }
+
+        return redirect()->route('admin.spp.index', [
+            'bulan' => array_search($spp->bulan, $this->bulanList),
+            'tahun' => $spp->tahun,
+        ])->with('success', "Tagihan SPP {$spp->siswa->nama} berhasil diperbarui!");
+    }
+
     public function pengaturan()
     {
         $settings = DB::table('settings')
@@ -110,5 +154,28 @@ class SppController extends Controller
         }
 
         return back()->with('success', 'Pengaturan SPP berhasil disimpan!');
+    }
+
+    public function tandaiLunas(Request $request, TagihanSpp $spp)
+    {
+        $request->validate([
+            'catatan' => 'nullable|string|max:200',
+        ]);
+
+        $spp->update(['status' => 'lunas']);
+
+        // Catat di pembayaran
+        \App\Models\Pembayaran::create([
+            'siswa_id'       => $spp->siswa_id,
+            'nama_siswa'     => $spp->siswa->nama,
+            'kelas'          => $spp->siswa->kelas,
+            'bulan'          => $spp->bulan,
+            'tahun'          => $spp->tahun,
+            'jumlah_bayar'   => $spp->jumlah + $spp->details->sum('jumlah'),
+            'bukti_transfer' => null,
+            'status'         => 'berhasil',
+        ]);
+
+        return back()->with('success', "Tagihan {$spp->siswa->nama} bulan {$spp->bulan} berhasil ditandai lunas!");
     }
 }

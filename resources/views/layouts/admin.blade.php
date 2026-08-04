@@ -323,7 +323,7 @@
     <aside class="sidebar">
         <div class="sb-brand">
             <div class="sb-brand-icon" style="padding:0px;">
-              <img src="{{ asset('images/logo4.png') }}" alt="Logo" style="width:100%;height:100%;object-fit:contain;border-radius:8px;">
+              <img src="{{ asset('images/logo.jpeg') }}" alt="Logo" style="width:100%;height:100%;object-fit:contain;border-radius:8px;">
             </div>
             <div>
                 <div class="sb-brand-name">Perguruan Islam Juara</div>
@@ -337,6 +337,10 @@
         </a>
         <a href="{{ route('admin.siswa.index') }}" class="sb-link {{ request()->routeIs('admin.siswa.*') ? 'active' : '' }}">
             <i class="bi bi-people-fill"></i> Data Siswa
+        </a>
+
+        <a href="{{ route('admin.guru.index') }}" class="sb-link {{ request()->routeIs('admin.guru.*') ? 'active' : '' }}">
+            <i class="bi bi-person-badge-fill"></i> Data Guru
         </a>
         <a href="{{ route('admin.spp.index') }}" class="sb-link {{ request()->routeIs('admin.spp.*') ? 'active' : '' }}">
             <i class="bi bi-calendar-check-fill"></i> Tagihan SPP
@@ -358,9 +362,19 @@
             @endif
         </a>
 
+        <a href="{{ route('admin.gaji.index') }}" class="sb-link {{ request()->routeIs('admin.gaji.*') ? 'active' : '' }}">
+          <i class="bi bi-person-badge-fill"></i> Slip Gaji
+        </a>
+
         <div class="sb-section">Laporan</div>
-        <a href="{{ route('admin.pengeluaran.laporan') }}" class="sb-link {{ request()->routeIs('admin.pengeluaran.laporan') ? 'active' : '' }}">
-          <i class="bi bi-bar-chart-line-fill"></i> Laporan Keuangan
+        <a href="{{ route('admin.laporan.spp') }}" class="sb-link {{ request()->routeIs('admin.laporan.spp') ? 'active' : '' }}">
+            <i class="bi bi-file-earmark-text-fill"></i> Laporan SPP
+        </a>
+        <a href="{{ route('admin.laporan.keuangan') }}" class="sb-link {{ request()->routeIs('admin.laporan.keuangan') ? 'active' : '' }}">
+            <i class="bi bi-file-earmark-bar-graph-fill"></i> Laporan Keuangan
+        </a>
+        <a href="{{ route('admin.laporan.gaji') }}" class="sb-link {{ request()->routeIs('admin.laporan.gaji') ? 'active' : '' }}">
+            <i class="bi bi-file-earmark-person-fill"></i> Laporan Gaji
         </a>
         <a href="#" class="sb-link">
           <i class="bi bi-file-earmark-arrow-down-fill"></i> Export Data

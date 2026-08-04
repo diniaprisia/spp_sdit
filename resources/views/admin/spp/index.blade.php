@@ -1,7 +1,7 @@
 @extends('layouts.admin')
 @section('title', 'Tagihan SPP')
 @section('topbar-actions')
-<a href="#" style="padding:9px 14px;border:1px solid rgba(0,0,0,0.1);border-radius:10px;font-size:13px;font-weight:600;color:#1a6b3a;text-decoration:none;display:inline-flex;align-items:center;gap:6px;background:#fff;margin-right:8px;">
+<a href="{{ route('admin.spp.pengaturan') }}" style="padding:9px 14px;border:1px solid rgba(0,0,0,0.1);border-radius:10px;font-size:13px;font-weight:600;color:#1a6b3a;text-decoration:none;display:inline-flex;align-items:center;gap:6px;background:#fff;margin-right:8px;">
     <i class="bi bi-gear-fill"></i> Pengaturan Biaya
 </a>
 <form action="{{ route('admin.spp.generate') }}" method="POST" style="display:inline;">
@@ -87,6 +87,7 @@
                 <th>Bulan</th>
                 <th>Jumlah</th>
                 <th>Status</th>
+                 <th>Aksi</th>
             </tr>
         </thead>
         <tbody>
@@ -113,10 +114,30 @@
                     @else <span class="pill pill-tlmbat">Belum Bayar</span>
                     @endif
                 </td>
+                <td>
+            <div style="display:flex;gap:6px;">
+                <a href="{{ route('admin.spp.edit', $tagihan) }}"
+                style="width:30px;height:30px;border:1px solid #dee2e6;border-radius:7px;display:inline-flex;align-items:center;justify-content:center;color:#856404;text-decoration:none;font-size:13px;"
+                title="Edit">
+                    <i class="bi bi-pencil"></i>
+                </a>
+                @if($tagihan->status != 'lunas')
+                <form action="{{ route('admin.spp.lunas', $tagihan) }}" method="POST">
+                    @csrf
+                    <button type="submit"
+                        style="width:30px;height:30px;border:1px solid #dee2e6;border-radius:7px;display:flex;align-items:center;justify-content:center;color:#1a6b3a;background:none;cursor:pointer;font-size:13px;"
+                        title="Tandai Lunas"
+                        onclick="return confirm('Tandai tagihan {{ $tagihan->siswa->nama }} bulan {{ $tagihan->bulan }} sebagai LUNAS (bayar langsung)?')">
+                        <i class="bi bi-check-circle"></i>
+                    </button>
+                </form>
+                @endif
+            </div>
+        </td>
             </tr>
             @empty
             <tr>
-                <td colspan="7" style="text-align:center;padding:40px;color:#6c757d;">
+                <td colspan="8" style="text-align:center;padding:40px;color:#6c757d;">
                     <i class="bi bi-receipt" style="font-size:32px;display:block;margin-bottom:8px;opacity:.4;"></i>
                     Belum ada tagihan. Klik "Generate Tagihan" untuk membuat tagihan.
                 </td>

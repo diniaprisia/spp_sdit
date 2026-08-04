@@ -26,6 +26,8 @@ class LoginController extends Controller
             $user = Auth::user();
             if ($user->role === 'admin') {
                 return redirect()->intended('/admin');
+            } elseif ($user->role === 'pimpinan') {
+                return redirect()->intended('/pimpinan'); // <-- Arahkan pimpinan ke halaman/prefix pimpinan
             } else {
                 return redirect()->intended('/wali');
             }

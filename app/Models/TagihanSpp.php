@@ -60,4 +60,9 @@ class TagihanSpp extends Model
         $setting = DB::table('settings')->where('key', $key)->first();
         return $setting ? (int) $setting->value : 0;
     }
+
+    public function details()
+    {
+        return $this->hasMany(TagihanDetail::class, 'tagihan_spp_id');
+    }
 }

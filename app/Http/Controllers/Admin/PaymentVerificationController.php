@@ -33,32 +33,48 @@ class PaymentVerificationController extends Controller
     {
         if ($payment->status !== 'pending') {
             return back()->with('error', 'Pembayaran ini sudah diproses sebelumnya.');
-        }
+    }
 
         $payment->update(['status' => 'berhasil']);
+
+    // Sinkron update tagihan_spp
+    if ($payment->siswa_id) {
+        \App\Models\TagihanSpp::where('siswa_id', $payment->siswa_id)
+            ->where('bulan', $payment->bulan)
+            ->where('tahun', $payment->tahun)
+            ->update(['status' => 'lunas']);
+    }
 
         return redirect()
             ->route('admin.verifikasi.index')
             ->with('success', "Pembayaran {$payment->nama_siswa} bulan {$payment->bulan} berhasil diverifikasi!");
     }
 
-    public function reject(Request $request, Pembayaran $payment)
+        public function reject(Request $request, Pembayaran $payment)
     {
         $request->validate([
             'rejection_reason' => 'required|string|min:5',
-        ], [
+        ],[
             'rejection_reason.required' => 'Alasan penolakan wajib diisi.',
             'rejection_reason.min'      => 'Alasan penolakan minimal 5 karakter.',
         ]);
 
         if ($payment->status !== 'pending') {
             return back()->with('error', 'Pembayaran ini sudah diproses sebelumnya.');
-        }
-
-        $payment->update(['status' => 'ditolak']);
-
-        return redirect()
-            ->route('admin.verifikasi.index')
-            ->with('success', "Pembayaran {$payment->nama_siswa} telah ditolak.");
     }
+
+    $payment->update(['status' => 'ditolak']);
+
+    // Kembalikan status tagihan_spp ke belum_bayar
+    if ($payment->siswa_id) {
+        \App\Models\TagihanSpp::where('siswa_id', $payment->siswa_id)
+            ->where('bulan', $payment->bulan)
+            ->where('tahun', $payment->tahun)
+            ->update(['status' => 'belum_bayar', 'pembayaran_id' => null]);
+    }
+
+    return redirect()
+        ->route('admin.verifikasi.index')
+        ->with('success', "Pembayaran {$payment->nama_siswa} telah ditolak.");
+}
 }

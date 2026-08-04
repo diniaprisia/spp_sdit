@@ -4,6 +4,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Login — Perguruan Islam Juara</title>
+    <link rel="icon" type="image/jpeg" href="{{ asset('images/logo.jpeg') }}">
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
     <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" rel="stylesheet">
     <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
@@ -321,15 +322,14 @@
                 <button type="submit" class="btn-login">
                     <i class="bi bi-box-arrow-in-right me-2"></i> MASUK
                 </button>
-            </form>
 
-            <div class="login-footer">
-                <i class="bi bi-shield-lock"></i>
-                Lupa password? Hubungi Administrator Sekolah.
-            </div>
+                <div style="text-align:center;margin-top:16px;font-size:13px;color:#6c757d;">
+                    Belum punya akun?
+                    <a href="{{ route('register') }}" style="color:#1a6b3a;font-weight:600;">Daftar di sini</a>
+                </div>
+            </form>
         </div>
     </div>
-
 <script>
 function togglePassword() {
     const input = document.getElementById('passwordInput');

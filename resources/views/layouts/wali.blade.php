@@ -212,6 +212,9 @@
         <a href="{{ route('wali.riwayat') }}" class="sb-link {{ request()->routeIs('wali.riwayat') ? 'active' : '' }}">
             <i class="bi bi-clock-history"></i> Riwayat Pembayaran
         </a>
+        <a href="{{ route('wali.bayar-awal') }}" class="sb-link {{ request()->routeIs('wali.bayar-awal') ? 'active' : '' }}">
+            <i class="bi bi-calendar-plus"></i> Bayar Lebih Awal
+        </a>
 
         <div class="sb-footer">
             <div class="sb-user">
