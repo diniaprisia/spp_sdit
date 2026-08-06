@@ -376,10 +376,6 @@
         <a href="{{ route('admin.laporan.gaji') }}" class="sb-link {{ request()->routeIs('admin.laporan.gaji') ? 'active' : '' }}">
             <i class="bi bi-file-earmark-person-fill"></i> Laporan Gaji
         </a>
-        <a href="#" class="sb-link">
-          <i class="bi bi-file-earmark-arrow-down-fill"></i> Export Data
-        </a>
-
         <div class="sb-footer">
             <div class="sb-user">
                 @auth
